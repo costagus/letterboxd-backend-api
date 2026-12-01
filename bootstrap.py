@@ -55,12 +55,11 @@ def create_table_and_populate():
         ("Inacio", "lula13", "Critico casual de filmes de suspense e drama.", "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150"),
         ("Luna", "lunaurora", "Amante de animacoes e musicais artisticos.", "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150"),
         ("Erika", "erikahilt", "Viciada em plot twists e thrillers sombrios.", "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150")
-    ]
-
-    # gera o hash da senha padrão "senha123" usando bcrypt, que é uma biblioteca de hashing de senhas segura
-    senha_padrao_hash = bcrypt.hashpw("senha123".encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+    ]  
 
     for user in users_data:
+        # gera o hash da senha padrão "senha123" usando bcrypt, que é uma biblioteca de hashing de senhas segura
+        senha_padrao_hash = bcrypt.hashpw("senha123".encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
         cursor.execute('''
             INSERT INTO users (name, username, bio, avatar_url, password)
             VALUES (%s, %s, %s, %s, %s)

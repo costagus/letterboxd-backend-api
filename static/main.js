@@ -178,28 +178,37 @@ document.addEventListener('DOMContentLoaded', () => {
     const loginBox = document.getElementById('loginBox');
     const reviewBox = document.getElementById('reviewBox');
 
-    // atualizando texto do botão conforme o usuário estiver logado ou não
+    // atualizando texto do botão e título de boas-vindas conforme o usuário estiver logado ou não
     function atualizarEstadoLogin() {
         const token = localStorage.getItem('token');
         const userName = localStorage.getItem('userName');
+        const welcomeTitle = document.getElementById('welcomeTitle');
         if (token) {
-            btnToggleLogin.textContent = `Sair (${userName})`;
+            btnToggleLogin.textContent = `Sair (@${userName})`;
+            if (welcomeTitle) welcomeTitle.textContent = `Olá, @${userName}!`;
         } else {
             btnToggleLogin.textContent = 'Entrar';
+            if (welcomeTitle) welcomeTitle.textContent = 'Bem-vindo ao GV Reviews!';
         }
     }
     atualizarEstadoLogin();
 
-    // botão entrar / sair no topo da page
+    // botão entrar / sair no topo da page (sem alert do navegador!)
     btnToggleLogin.onclick = () => {
+        const msg = document.getElementById('loginMsg');
         if (localStorage.getItem('token')) {
             // se tiver token, faz logout apagando do localStorage
             localStorage.removeItem('token');
             localStorage.removeItem('userName');
             atualizarEstadoLogin();
-            alert('Você saiu da sua conta!');
+            reviewBox.style.display = 'none';
+            loginBox.style.display = 'block';
+            msg.style.color = '#00bcd4';
+            msg.textContent = '✓ Você saiu da sua conta com sucesso!';
+            setTimeout(() => { loginBox.style.display = 'none'; msg.textContent = ''; }, 1500);
         } else {
             // abre/fecha a tela de login
+            msg.textContent = '';
             reviewBox.style.display = 'none';
             loginBox.style.display = loginBox.style.display === 'none' ? 'block' : 'none';
         }
