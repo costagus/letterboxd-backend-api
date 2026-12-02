@@ -6,6 +6,41 @@ class LoginSchema(BaseModel):
     username: str
     password: str
 
+# molde p/ validar e limpar cadastro de usuário (POST /users)
+class UserCreateSchema(BaseModel):
+    name: str
+    username: str
+    password: str
+    bio: str = ''
+    avatar_url: str = ''
+
+    # sanitiza campos de texto contra XSS e remove espaços extras
+    @field_validator('name', 'username', 'bio', 'avatar_url')
+    @classmethod
+    def sanitizar_texto(cls, value):
+        return bleach.clean(value.strip())
+
+    @field_validator('name')
+    @classmethod
+    def validar_nome(cls, value):
+        if len(value) < 2:
+            raise ValueError('O nome deve ter pelo menos 2 caracteres')
+        return value
+
+    @field_validator('username')
+    @classmethod
+    def validar_username(cls, value):
+        if len(value) < 3:
+            raise ValueError('O username deve ter pelo menos 3 caracteres')
+        return value
+
+    @field_validator('password')
+    @classmethod
+    def validar_senha(cls, value):
+        if len(value) < 6:
+            raise ValueError('A senha deve ter pelo menos 6 caracteres')
+        return value
+
 # molde p/ validar e limpar a criação de uma review (POST /reviews)
 class ReviewCreateSchema(BaseModel):
     movie_title: str

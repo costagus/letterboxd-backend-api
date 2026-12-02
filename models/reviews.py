@@ -83,3 +83,31 @@ class Reviews:
         # pega o id da review recém criada
         new_id = self._cursor.fetchone()[0]
         return new_id
+
+    def get_by_id(self, review_id):
+        self._cursor.execute('''
+            SELECT id, movie_title, rating, content, poster_url, user_id
+            FROM reviews
+            WHERE id = %s
+        ''', (review_id,))
+        row = self._cursor.fetchone()
+        if not row:
+            return None
+        return {
+            "id": row[0],
+            "movie_title": row[1],
+            "rating": row[2],
+            "content": row[3],
+            "poster_url": row[4],
+            "user_id": row[5]
+        }
+
+    def update(self, review_id, movie_title, rating, content, poster_url):
+        self._cursor.execute('''
+            UPDATE reviews
+            SET movie_title = %s, rating = %s, content = %s, poster_url = %s
+            WHERE id = %s
+        ''', (movie_title, rating, content, poster_url, review_id))
+
+    def delete(self, review_id):
+        self._cursor.execute('DELETE FROM reviews WHERE id = %s', (review_id,))

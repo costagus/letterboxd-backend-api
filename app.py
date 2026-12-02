@@ -7,14 +7,21 @@ import logging
 from werkzeug.exceptions import HTTPException
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required, get_jwt_identity, get_jwt
 from flask_pydantic import validate
-from pydantic_models.schemas import LoginSchema, ReviewCreateSchema
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from pydantic_models.schemas import LoginSchema, UserCreateSchema, ReviewCreateSchema
 
 app = Flask(__name__)
 
-# configurando a chave secreta para JWT
+# configurando a chave secreta para JWT e o Rate Limiter (Segurança na Web)
 app.logger.setLevel(logging.DEBUG) # para ver os logs no console
 app.config['JWT_SECRET_KEY'] = 'chaver-super-secreta-letterboxd-utfpr' 
 jwt = JWTManager(app) # objeto que valida e cria tokens JWT
+limiter = Limiter(
+    get_remote_address,
+    app=app,
+    default_limits=["200 per day", "50 per hour"]
+)
 
 # configurando a conexão com o banco de dados
 DB_CONFIG = {
@@ -129,10 +136,40 @@ def get_users():
         "results": results
     }), 200
 
-# projeto 2 - rotas de login e inserção (REST)
+# projeto 2 - rotas de login, cadastro e CRUD REST
+
+# rota de cadastro de usuário (POST /users)
+@app.route('/users', methods=['POST'])
+@limiter.limit("5 per minute")
+@validate()
+def create_user(body: UserCreateSchema):
+    db = get_db()
+    cursor = db.cursor()
+    users_model = Users(cursor)
+
+    if users_model.exists_by_username(body.username):
+        cursor.close()
+        return jsonify({"error": "Nome de usuário já está em uso"}), 409
+
+    new_user = users_model.create(
+        name=body.name,
+        username=body.username,
+        password=body.password,
+        bio=body.bio,
+        avatar_url=body.avatar_url
+    )
+    db.commit()
+    cursor.close()
+
+    app.logger.info(f"Novo usuário cadastrado: @{new_user['username']} (ID: {new_user['id']})")
+    return jsonify({
+        "message": "Usuário cadastrado com sucesso!",
+        "user": new_user
+    }), 201
 
 # rota de login (bcrypt p/ validação de senha e JWT p/ autenticação)
 @app.route('/login', methods=['POST'])
+@limiter.limit("5 per minute") # proteção contra ataques de força bruta
 @validate() # validação do schema pydantic
 def login(body: LoginSchema): # 'body:' é o corpo da req
     cursor = get_db().cursor()
@@ -179,6 +216,60 @@ def create_review(body: ReviewCreateSchema):
     app.logger.info(f"Nova review criada pelo usuário {claims['username']} (ID: {user_id}): {body.movie_title} - Nota: {body.rating}")
     # retorna status 201 (Created) e o id da nova review
     return jsonify({"message": "Review criada com sucesso", "review_id": new_id}), 201
+
+# rota de atualização de review (PUT /reviews/<id>) - apenas o autor logado pode editar
+@app.route('/reviews/<int:review_id>', methods=['PUT'])
+@jwt_required()
+@validate()
+def update_review(review_id, body: ReviewCreateSchema):
+    user_id = int(get_jwt_identity())
+    db = get_db()
+    cursor = db.cursor()
+    reviews_model = Reviews(cursor)
+
+    review = reviews_model.get_by_id(review_id)
+    if not review:
+        cursor.close()
+        return jsonify({"error": "Review não encontrada"}), 404
+
+    if review['user_id'] != user_id:
+        cursor.close()
+        return jsonify({"error": "Você não tem permissão para editar esta review"}), 403
+
+    reviews_model.update(
+        review_id=review_id,
+        movie_title=body.movie_title,
+        rating=body.rating,
+        content=body.content,
+        poster_url=body.poster_url
+    )
+    db.commit()
+    cursor.close()
+    return jsonify({"message": "Review atualizada com sucesso"}), 200
+
+# rota de exclusão de review (DELETE /reviews/<id>) - apenas o autor logado pode excluir
+@app.route('/reviews/<int:review_id>', methods=['DELETE'])
+@jwt_required()
+def delete_review(review_id):
+    user_id = int(get_jwt_identity())
+    db = get_db()
+    cursor = db.cursor()
+    reviews_model = Reviews(cursor)
+
+    review = reviews_model.get_by_id(review_id)
+    if not review:
+        cursor.close()
+        return jsonify({"error": "Review não encontrada"}), 404
+
+    if review['user_id'] != user_id:
+        cursor.close()
+        return jsonify({"error": "Você não tem permissão para excluir esta review"}), 403
+
+    reviews_model.delete(review_id)
+    db.commit()
+    cursor.close()
+    app.logger.info(f"Review ID {review_id} excluída pelo usuário ID {user_id}")
+    return jsonify({"message": "Review excluída com sucesso"}), 200
 
 if __name__ == '__main__':
     # porta 3000 igual nos slides da aula

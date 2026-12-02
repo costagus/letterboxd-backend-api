@@ -103,9 +103,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const grid = document.getElementById('reviewsGrid');
             grid.innerHTML = data.results.length ? '' : '<p style="color: #8a99ad; grid-column: 1/-1; text-align: center;">Nenhum filme encontrado.</p>';
 
+            const currentUser = localStorage.getItem('userName');
             data.results.forEach(r => {
                 const card = document.createElement('div');
                 card.className = 'card';
+                const isOwner = currentUser && r.user_username === currentUser;
                 card.innerHTML = `
                     <img src="${r.poster_url || 'https://via.placeholder.com/220x300'}">
                     <div class="card-body">
@@ -115,6 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                         <div class="rating">★ ${r.rating}/10</div>
                         <div class="content">${r.content}</div>
+                        ${isOwner ? `<button class="btn-delete-review" data-id="${r.id}" style="margin-top: 10px; background: transparent; color: #ff4081; border: 1px solid #ff4081; padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 0.75rem;">Excluir</button>` : ''}
                     </div>
                 `;
 
@@ -123,6 +126,19 @@ document.addEventListener('DOMContentLoaded', () => {
                     e.preventDefault();
                     irPara(`/users/${r.user_id}`);
                 };
+
+                if (isOwner) {
+                    card.querySelector('.btn-delete-review').onclick = async () => {
+                        const token = localStorage.getItem('token');
+                        const delRes = await fetch(`/reviews/${r.id}`, {
+                            method: 'DELETE',
+                            headers: { 'Authorization': `Bearer ${token}` }
+                        });
+                        if (delRes.ok) {
+                            navegar();
+                        }
+                    };
+                }
 
                 grid.appendChild(card);
             });
@@ -172,9 +188,11 @@ document.addEventListener('DOMContentLoaded', () => {
         irPara(`/users?page=${p + 1}`);
     };
 
-    // PROJETO 2 -> LOGIN JWT E INSERT REVIEW
+    // PROJETO 2 -> LOGIN JWT, CADASTRO E INSERT REVIEW
+    const btnToggleRegister = document.getElementById('btnToggleRegister');
     const btnToggleLogin = document.getElementById('btnToggleLogin');
     const btnToggleReview = document.getElementById('btnToggleReview');
+    const registerBox = document.getElementById('registerBox');
     const loginBox = document.getElementById('loginBox');
     const reviewBox = document.getElementById('reviewBox');
 
@@ -185,17 +203,57 @@ document.addEventListener('DOMContentLoaded', () => {
         const welcomeTitle = document.getElementById('welcomeTitle');
         if (token) {
             btnToggleLogin.textContent = `Sair (@${userName})`;
+            btnToggleRegister.style.display = 'none';
             if (welcomeTitle) welcomeTitle.textContent = `Olá, @${userName}!`;
         } else {
             btnToggleLogin.textContent = 'Entrar';
+            btnToggleRegister.style.display = 'inline-block';
             if (welcomeTitle) welcomeTitle.textContent = 'Bem-vindo ao GV Reviews!';
         }
     }
     atualizarEstadoLogin();
 
+    // botão criar conta no topo da page
+    btnToggleRegister.onclick = () => {
+        document.getElementById('registerMsg').textContent = '';
+        loginBox.style.display = 'none';
+        reviewBox.style.display = 'none';
+        registerBox.style.display = registerBox.style.display === 'none' ? 'block' : 'none';
+    };
+
+    // enviar cadastro (POST /users)
+    document.getElementById('btnFazerCadastro').onclick = async () => {
+        const name = document.getElementById('regName').value.trim();
+        const username = document.getElementById('regUser').value.trim();
+        const password = document.getElementById('regPass').value.trim();
+        const bio = document.getElementById('regBio').value.trim();
+        const msg = document.getElementById('registerMsg');
+
+        const res = await fetch('/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, username, password, bio })
+        });
+        const data = await res.json();
+
+        if (res.status === 201) {
+            msg.style.color = '#4caf50';
+            msg.textContent = '✓ Conta criada com sucesso! Agora faça login.';
+            document.getElementById('regName').value = '';
+            document.getElementById('regUser').value = '';
+            document.getElementById('regPass').value = '';
+            document.getElementById('regBio').value = '';
+            setTimeout(() => { registerBox.style.display = 'none'; loginBox.style.display = 'block'; msg.textContent = ''; }, 1200);
+        } else {
+            msg.style.color = '#ff4081';
+            msg.textContent = '⚠️ ' + (data.error || data.validation_error?.body_params?.[0]?.msg || 'Erro ao cadastrar usuário.');
+        }
+    };
+
     // botão entrar / sair no topo da page (sem alert do navegador!)
     btnToggleLogin.onclick = () => {
         const msg = document.getElementById('loginMsg');
+        registerBox.style.display = 'none';
         if (localStorage.getItem('token')) {
             // se tiver token, faz logout apagando do localStorage
             localStorage.removeItem('token');
@@ -205,6 +263,7 @@ document.addEventListener('DOMContentLoaded', () => {
             loginBox.style.display = 'block';
             msg.style.color = '#00bcd4';
             msg.textContent = '✓ Você saiu da sua conta com sucesso!';
+            navegar();
             setTimeout(() => { loginBox.style.display = 'none'; msg.textContent = ''; }, 1500);
         } else {
             // abre/fecha a tela de login
@@ -216,6 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // botão + registrar no topo da page (abre/fecha a tela de review)
     btnToggleReview.onclick = () => {
+        registerBox.style.display = 'none';
         loginBox.style.display = 'none';
         reviewBox.style.display = reviewBox.style.display === 'none' ? 'block' : 'none';
     };
@@ -238,12 +298,17 @@ document.addEventListener('DOMContentLoaded', () => {
             localStorage.setItem('token', data.token);
             localStorage.setItem('userName', data.user.username);
             atualizarEstadoLogin();
+            navegar();
             msg.style.color = '#4caf50';
             msg.textContent = 'Login realizado com sucesso!';
             setTimeout(() => { loginBox.style.display = 'none'; msg.textContent = ''; }, 1000);
         } else {
             msg.style.color = '#e91e63';
-            msg.textContent = data.error || 'Erro ao fazer login.';
+            if (res.status === 429) {
+                msg.textContent = '⚠️ Muitas tentativas de login. Aguarde 1 minuto (Rate Limiter).';
+            } else {
+                msg.textContent = data.error || 'Erro ao fazer login.';
+            }
         }
     }; 
 

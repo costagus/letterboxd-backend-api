@@ -109,3 +109,24 @@ class Users:
                 "username": user_row[2]
             }
         return None
+
+    def exists_by_username(self, username):
+        self._cursor.execute('SELECT id FROM users WHERE username = %s', (username,))
+        return self._cursor.fetchone() is not None
+
+    def create(self, name, username, password, bio='', avatar_url=''):
+        # gera hash seguro com salt aleatório por usuário
+        password_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+        self._cursor.execute('''
+            INSERT INTO users (name, username, bio, avatar_url, password)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id, name, username, bio, avatar_url
+        ''', (name, username, bio, avatar_url, password_hash))
+        row = self._cursor.fetchone()
+        return {
+            "id": row[0],
+            "name": row[1],
+            "username": row[2],
+            "bio": row[3],
+            "avatar_url": row[4]
+        }
